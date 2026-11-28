@@ -1,4 +1,4 @@
-import { Mail, RefreshCw, Send, ShieldCheck, Smartphone } from 'lucide-react';
+import { Mail, RefreshCw, RotateCcw, Send, ShieldCheck, Smartphone } from 'lucide-react';
 import { useState, type ReactElement } from 'react';
 import { useQuery } from '@tanstack/react-query';
 import { PageContainer, PageHeader } from '../../components/layout/PageContainer';
@@ -27,6 +27,7 @@ type Log = {
   delivery_status: string;
   provider_error_code?: string | null;
   provider_message_id?: string | null;
+  can_resend: boolean;
   created_at: string;
 };
 
@@ -55,6 +56,9 @@ export function CommunicationsPage(): ReactElement {
   const [sending, setSending] = useState(false);
   const [error, setError] = useState('');
   const [sentMessage, setSentMessage] = useState('');
+  const [resendingId, setResendingId] = useState<string | null>(null);
+  const [resendError, setResendError] = useState('');
+  const [resendMessage, setResendMessage] = useState('');
   const balance = useQuery({
     queryKey: ['sms-balance'],
     queryFn: () =>
@@ -104,6 +108,7 @@ export function CommunicationsPage(): ReactElement {
     if (!response.ok) {
       const body = (await response.json()) as { error?: { message?: string } };
       setError(body.error?.message || 'Communication could not be sent.');
+      await logs.refetch();
     } else {
       const body = (await response.json()) as { data: {
         status: string;
@@ -118,6 +123,32 @@ export function CommunicationsPage(): ReactElement {
       await logs.refetch();
     }
     setSending(false);
+  }
+  async function resend(log: Log): Promise<void> {
+    setResendingId(log.id);
+    setResendError('');
+    setResendMessage('');
+    try {
+      const response = await fetch('/api/communications/resend', {
+        method: 'POST',
+        credentials: 'same-origin',
+        headers: { 'Content-Type': 'application/json', 'X-CSRF-Token': auth.csrfToken },
+        body: JSON.stringify({ logId: log.id }),
+      });
+      const body = (await response.json()) as {
+        data?: { status?: string };
+        error?: { message?: string };
+      };
+      if (!response.ok) throw new Error(body.error?.message || 'Message could not be resent.');
+      setResendMessage(
+        body.data?.status === 'sent' ? 'Message resent successfully.' : 'Resend attempt failed.',
+      );
+      await logs.refetch();
+    } catch (caught) {
+      setResendError(caught instanceof Error ? caught.message : 'Message could not be resent.');
+    } finally {
+      setResendingId(null);
+    }
   }
   return (
     <PageContainer>
@@ -256,6 +287,16 @@ export function CommunicationsPage(): ReactElement {
       </div>
       <section className="mt-6 rounded-xl border border-slate-200 bg-white p-5 shadow-sm">
         <h2 className="mb-4 font-semibold text-slate-900">Send logs</h2>
+        {resendError && (
+          <p role="alert" className="mb-4 rounded-lg bg-rose-50 px-3 py-2 text-sm text-rose-700">
+            {resendError}
+          </p>
+        )}
+        {resendMessage && (
+          <p role="status" className="mb-4 rounded-lg bg-blue-50 px-3 py-2 text-sm text-blue-800">
+            {resendMessage}
+          </p>
+        )}
         {logs.isPending ? (
           <LoadingState label="Loading send logs" />
         ) : logs.isError ? (
@@ -271,6 +312,7 @@ export function CommunicationsPage(): ReactElement {
                   <th className="px-4 py-3">Status</th>
                   <th className="px-4 py-3">Error</th>
                   <th className="px-4 py-3">Time</th>
+                  {auth.session?.role === 'admin' && <th className="px-4 py-3">Action</th>}
                 </tr>
               </thead>
               <tbody className="divide-y divide-slate-100">
@@ -286,6 +328,22 @@ export function CommunicationsPage(): ReactElement {
                     <td className="px-4 py-3 text-slate-500">
                       {new Date(log.created_at).toLocaleString()}
                     </td>
+                    {auth.session?.role === 'admin' && (
+                      <td className="px-4 py-3">
+                        {log.delivery_status === 'failed' && log.can_resend ? (
+                          <Button
+                            disabled={resendingId !== null}
+                            onClick={() => void resend(log)}
+                            className="border border-slate-300 bg-white text-slate-700"
+                          >
+                            <RotateCcw size={14} className="mr-2" />
+                            {resendingId === log.id ? 'Resending...' : 'Resend'}
+                          </Button>
+                        ) : (
+                          '—'
+                        )}
+                      </td>
+                    )}
                   </tr>
                 ))}
               </tbody>

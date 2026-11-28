@@ -153,6 +153,7 @@ export default async function communicationsSend(
           p_customer_id: recipient.customerId,
           p_related_entity_type: null,
           p_related_entity_id: null,
+          p_message_content: input.message,
         });
         if (reserved.error) throw reserved.error;
 
@@ -304,6 +305,7 @@ export default async function communicationsSend(
         p_customer_id: recipientInput?.customerId || null,
         p_related_entity_type: null,
         p_related_entity_id: null,
+        p_message_content: input.message,
       });
       if (reserved.error) throw reserved.error;
       await context.client.rpc('complete_communication_send', {

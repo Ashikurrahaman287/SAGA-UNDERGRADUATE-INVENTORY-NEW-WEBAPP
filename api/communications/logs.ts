@@ -30,7 +30,7 @@ export default async function communicationLogs(
     let query = context.client
       .from('communication_logs')
       .select(
-        'id, channel, label, template_type, recipient, provider_reference, delivery_status, provider_error_code, provider_message_id, created_at, sent_at, triggered_by',
+        'id, channel, label, template_type, recipient, provider_reference, delivery_status, provider_error_code, provider_message_id, message_content, created_at, sent_at, triggered_by',
         { count: 'exact' },
       )
       .eq('organization_id', context.organization.id)
@@ -40,11 +40,15 @@ export default async function communicationLogs(
     if (input.status) query = query.eq('delivery_status', input.status);
     const result = await query;
     if (result.error) throw result.error;
+    const data = (result.data || []).map(({ message_content, ...log }) => ({
+      ...log,
+      can_resend: Boolean(message_content),
+    }));
     sendJson(
       response,
       200,
       {
-        data: result.data || [],
+        data,
         total: result.count || 0,
         page: input.page,
         pageSize: input.pageSize,
