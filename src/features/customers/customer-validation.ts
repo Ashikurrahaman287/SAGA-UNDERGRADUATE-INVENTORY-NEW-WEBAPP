@@ -13,9 +13,13 @@ export const customerSchema = z.object({
       addressLabel: z.string().trim().max(80).optional(),
       recipientName: z.string().trim().max(200).optional(),
       recipientPhone: phoneSchema.optional(),
-      addressLine: z.string().trim().min(1).max(300),
+      addressLine: z
+        .string()
+        .trim()
+        .min(1, 'Address line is required when adding an address.')
+        .max(300),
       area: z.string().trim().max(160).optional(),
-      city: z.string().trim().min(1).max(120),
+      city: z.string().trim().min(1, 'City is required when adding an address.').max(120),
       postalCode: z.string().trim().max(40).optional(),
       deliveryInstructions: z.string().trim().max(500).optional(),
       isDefault: z.boolean().default(true),

@@ -82,6 +82,9 @@ export function CustomerForm({
           <legend className="px-1 text-sm font-semibold text-blue-900">
             Initial delivery address
           </legend>
+          <p className="text-xs text-blue-800">
+            Optional. To save an address, enter both the address line and city.
+          </p>
           <div className="mt-2 grid gap-3 sm:grid-cols-2">
             <Field
               label="Label"
