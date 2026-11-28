@@ -8,7 +8,7 @@ import {
   UserRound,
 } from 'lucide-react';
 import { useState, type ReactElement } from 'react';
-import { useQuery } from '@tanstack/react-query';
+import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { PageContainer, PageHeader } from '../../components/layout/PageContainer';
 import { EmptyState, ErrorState, LoadingState } from '../../components/common/States';
 import { Button } from '../../components/ui/button';
@@ -20,6 +20,7 @@ import { SaleCart } from './SaleCart';
 
 export function NewSalePage(): ReactElement {
   const auth = useAuth();
+  const queryClient = useQueryClient();
   const [productSearch, setProductSearch] = useState('');
   const [customerSearch, setCustomerSearch] = useState('');
   const [cart, setCart] = useState<SaleCartItem[]>([]);
@@ -209,6 +210,7 @@ export function NewSalePage(): ReactElement {
       return;
     }
     const body = (await response.json()) as { data: Record<string, unknown> };
+    await queryClient.invalidateQueries({ queryKey: ['dashboard-summary'] });
     setReceipt(body.data);
     setSubmitting(false);
   }
