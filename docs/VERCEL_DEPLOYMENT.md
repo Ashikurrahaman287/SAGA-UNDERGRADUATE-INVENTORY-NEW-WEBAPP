@@ -14,31 +14,31 @@ $env:SMOKE_REQUIRE_READY = '1'
 npm run test:smoke
 ```
 
-For credentialed cookie checks, inject `SMOKE_EMAIL` and `SMOKE_PASSWORD` from the CI secret store, and set `SMOKE_ROLE` to the controlled test account role. Do not write passwords to shell history or commit them. The smoke script without those credentials explicitly skips login/logout cookie assertions; that skip is not a production release pass.
+For credentialed OTP cookie checks, first request a code for a controlled staging identity and deliver the fresh eight-digit code to the operator through the approved test mailbox. Set `SMOKE_EMAIL` and `SMOKE_OTP` through the CI secret store and run the smoke test before the five-minute expiry; the script consumes that code and checks session cookies, organization selection, and logout. Without a fresh code, the script skips credentialed cookie assertions, so this is not a production release pass.
 
 Local static-only checks can run against Vite preview with `SMOKE_STATIC_ONLY=1`. Static-only mode does not verify serverless APIs, Supabase, or cookie behavior.
 
 ## Environment checklist
 
-| Variable                        | Browser build                                             | Preview / Production                                              |
-| ------------------------------- | --------------------------------------------------------- | ----------------------------------------------------------------- |
-| `VITE_SUPABASE_URL`             | Public configuration only; not used for privileged access | Set only if a browser feature needs the public Supabase endpoint  |
-| `VITE_SUPABASE_ANON_KEY`        | Public/anon key only; never use a service key             | Scope to Preview/Production as appropriate                        |
-| `SUPABASE_URL`                  | Server-only                                               | Required server runtime variable                                  |
-| `SUPABASE_ANON_KEY`             | Server-only                                               | Required for SSR Auth clients                                     |
-| `SUPABASE_SERVICE_ROLE_KEY`     | Server-only, never `VITE_`                                | Required server runtime variable; tightly restrict project access |
-| `AUTH_REDIRECT_URL`             | Server-only                                               | Must point to the deployed same-origin auth callback/reset flow   |
-| `SWIFTSMS_API_KEY`              | Server-only, never `VITE_`                                | Add only where live SMS is explicitly enabled                     |
-| `EMAIL_PROVIDER`                | Server-only, never `VITE_`                                | Set to `smtp`, `resend`, `postmark`, `sendgrid`, or `none`         |
-| `EMAIL_SMTP_HOST`               | Server-only, never `VITE_`                                | Required for SMTP delivery                                        |
-| `EMAIL_SMTP_PORT`               | Server-only, never `VITE_`                                | Usually `465` or `587`                                             |
-| `EMAIL_SMTP_USER`               | Server-only, never `VITE_`                                | SMTP login                                                         |
-| `EMAIL_SMTP_PASSWORD`           | Server-only, never `VITE_`                                | SMTP secret                                                        |
-| `EMAIL_FROM_NAME`               | Server-only                                                | Sender name                                                        |
-| `EMAIL_FROM_ADDRESS`            | Server-only                                                | Verified sender address                                            |
-| `SMOKE_EMAIL`, `SMOKE_PASSWORD` | Never build variables                                     | CI-only controlled test identity secrets                          |
+| Variable                    | Browser build                                             | Preview / Production                                              |
+| --------------------------- | --------------------------------------------------------- | ----------------------------------------------------------------- |
+| `VITE_SUPABASE_URL`         | Public configuration only; not used for privileged access | Set only if a browser feature needs the public Supabase endpoint  |
+| `VITE_SUPABASE_ANON_KEY`    | Public/anon key only; never use a service key             | Scope to Preview/Production as appropriate                        |
+| `SUPABASE_URL`              | Server-only                                               | Required server runtime variable                                  |
+| `SUPABASE_ANON_KEY`         | Server-only                                               | Required for SSR Auth clients                                     |
+| `SUPABASE_SERVICE_ROLE_KEY` | Server-only, never `VITE_`                                | Required server runtime variable; tightly restrict project access |
+| `AUTH_REDIRECT_URL`         | Server-only                                               | Must point to the deployed same-origin invitation callback        |
+| `SWIFTSMS_API_KEY`          | Server-only, never `VITE_`                                | Add only where live SMS is explicitly enabled                     |
+| `EMAIL_PROVIDER`            | Server-only, never `VITE_`                                | Set to `smtp`, `resend`, `postmark`, `sendgrid`, or `none`        |
+| `EMAIL_SMTP_HOST`           | Server-only, never `VITE_`                                | Required for SMTP delivery                                        |
+| `EMAIL_SMTP_PORT`           | Server-only, never `VITE_`                                | Usually `465` or `587`                                            |
+| `EMAIL_SMTP_USER`           | Server-only, never `VITE_`                                | SMTP login                                                        |
+| `EMAIL_SMTP_PASSWORD`       | Server-only, never `VITE_`                                | SMTP secret                                                       |
+| `EMAIL_FROM_NAME`           | Server-only                                               | Sender name                                                       |
+| `EMAIL_FROM_ADDRESS`        | Server-only                                               | Verified sender address                                           |
+| `SMOKE_EMAIL`, `SMOKE_OTP`  | Never build variables                                     | Short-lived controlled OTP smoke inputs                           |
 
-Do not configure `ADMIN_PASSWORD`, `MOD_PASSWORD`, or `RIDER_PASSWORD` for this Supabase individual-account flow. Production secrets must not be copied to Preview unless the Preview project is intentionally isolated and approved.
+Production secrets must not be copied to Preview unless the Preview project is intentionally isolated and approved. Configure Supabase Auth OTP length 8, expiry 300 seconds, the branded OTP template, and verified SMTP manually for each hosted Supabase project.
 
 ## Authentication and serverless state
 

@@ -2,43 +2,63 @@
 
 ## Architecture
 
-SAGA uses Supabase Auth for identity and password management, with a same-origin backend-for-frontend boundary under `api/auth`. The browser never establishes a Supabase session directly and never receives access or refresh tokens. Supabase SSR stores and refreshes the session in HttpOnly cookies through the server-side cookie adapter.
+SAGA uses Supabase Auth email OTP through same-origin server endpoints. The browser never creates a Supabase session directly and never receives access or refresh tokens. Supabase SSR stores and refreshes the session in HttpOnly cookies through the server-side cookie adapter.
 
-The server verifies the current user with `auth.getUser()`, then reads active `memberships` joined to `organizations`. The selected role is a login context only; authorization comes from the live membership row. If a role spans multiple organizations, login returns `409 ORGANIZATION_SELECTION_REQUIRED` and requires an explicit organization ID from the returned non-sensitive options.
+The server owns the authorized email-to-role registry in `api/lib/auth/otp-policy.ts`:
+
+| Role      | Authorized email addresses                                                                |
+| --------- | ----------------------------------------------------------------------------------------- |
+| Admin     | `ashik@undergraduatehub.com`, `jannat@undergraduatehub.com`, `nishuthetomlover@gmail.com` |
+| Moderator | `mod@undergraduatehub.com`, `mod@spudblocks.com`                                          |
+| Rider     | `rider@undergraduatehub.com`                                                              |
+
+Emails are trimmed and lowercased. OTP requests are sent only for allowlisted addresses with an existing Supabase Auth identity. The browser cannot provide a role. After OTP verification the server reloads the Auth identity and permits only an active membership whose role equals the allowlisted role. Login never creates users, memberships, or role grants.
 
 ## Endpoints
 
 - `GET /api/auth/csrf` creates a short-lived readable CSRF cookie and returns its value for the in-memory frontend request header.
-- `POST /api/auth/login` validates email/password/role, rate-limits the attempt, authenticates with Supabase, verifies active membership, and sets SSR cookies.
+- `POST /api/auth/otp/request` validates and normalizes email, applies persistent request/cooldown limits, checks the allowlist and Auth identity, and asks Supabase to send an OTP with user creation disabled. The response is generic to prevent account enumeration.
+- `POST /api/auth/otp/verify` verifies the one-time token with Supabase, validates the returned identity and role-matched active membership, and establishes the existing SSR HttpOnly session.
+- `POST /api/auth/otp/organization` selects an active organization for an already verified session. The membership and role are checked again server-side before setting `saga_org_id`.
 - `GET /api/auth/me` server-verifies the session and returns only user display data, selected organization, and verified role.
-- `POST /api/auth/logout` performs global Supabase sign-out, clears session/context cookies, and records an audit event.
-- `POST /api/auth/forgot-password` sends a Supabase recovery email with the configured redirect URL and returns a generic response.
-- `GET /api/auth/callback` exchanges the recovery code for a server session.
-- `POST /api/auth/reset-password` changes the password only inside a verified recovery session.
-- `POST /api/auth/admin/invite` and `POST /api/auth/admin/membership` are server-only Admin operations for account invitation, role/activation changes, and session revocation.
+- `POST /api/auth/logout` performs Supabase sign-out, clears session/context cookies, and records an audit event.
+- `GET /api/auth/callback` is retained for existing administrative invitation links. It accepts only allowlisted identities with matching active membership, ends the invitation-link session, and sends the user to OTP login.
+- `POST /api/auth/admin/invite` and `POST /api/auth/admin/membership` remain protected Admin operations. They do not change the OTP allowlist.
 
-## Cookies and refresh
+The password login, forgot-password, and reset-password routes are removed. Existing Auth users, memberships, and valid sessions are not deleted or invalidated. Logging out or natural session expiry remains unchanged.
 
-Supabase SSR cookies are HttpOnly, `SameSite=Lax`, path `/`, and Secure in production. Session refresh writes are returned in the same response and are preserved alongside the active organization cookie. The browser only stores the CSRF token in React memory; it is not an authorization source and is lost on reload, then re-issued by `/api/auth/csrf`.
+## OTP and organization selection
 
-Concurrent refresh requests are handled by Supabase SSR's cookie adapter. API clients should retry a single failed request after `/api/auth/me` establishes the refreshed cookie; they must not copy tokens into JavaScript storage. Expired or revoked sessions become unauthenticated and the protected route redirects to `/login`.
+Supabase Auth controls OTP generation, expiry, and single-use semantics. Local Supabase config sets an eight-digit token and a 300-second expiry. Eight digits are used because the requested login input is eight digits; Supabase email configuration and the frontend must use the same length. The earlier request for a six-digit email code conflicts with that UI requirement and cannot verify against an eight-digit token.
 
-## CSRF and origins
+For a single matching active membership, verification sets the organization context and completes login. For multiple matching memberships, verification establishes the verified Supabase session in HttpOnly cookies but no organization context; the user must select one through the server endpoint. Protected APIs reject this intermediate session until a valid organization is selected.
 
-All state-changing auth endpoints require the double-submit CSRF token and same-origin `Origin` validation. Production authentication requires HTTPS and Secure cookies. Generic messages prevent account enumeration. Request IDs are retained in API responses and authentication audit records; passwords, tokens, recovery codes, and provider credentials are never logged.
+## Cookies, CSRF, and origin checks
 
-## Rate limiting
+Supabase SSR cookies are HttpOnly, `SameSite=Lax`, path `/`, and Secure in production. The organization context cookie is also HttpOnly and is accepted only when it matches an active membership. The browser only stores the CSRF token in React memory. OTP request, verification, and organization selection require both the double-submit CSRF token and a present, matching same-origin `Origin` header. Existing protected API authorization remains based on the verified session, active membership, and server-side permission checks.
 
-Migration `009_auth_rate_limits.sql` creates a private rate-limit table and an atomic `SECURITY DEFINER` PostgreSQL function. Login attempts use a SHA-256 key derived from the forwarded client IP and normalized email, with an 8-attempt/15-minute window. The endpoint returns `429` and `Retry-After` without revealing whether an account exists. This is persistent/shared and does not rely on serverless memory.
+## Rate limiting and audit
 
-## Supabase configuration
+Migration `009_auth_rate_limits.sql` provides a private persistent table and atomic `consume_auth_rate_limit` function. OTP request limits are 12 per IP/hour, 3 per email/hour, and 1 per email/60 seconds. Verification limits are 30 per IP/hour, 8 per email/15 minutes, and 8 per IP/email pair/15 minutes. Limits fail closed if the shared database limiter is unavailable. Verification failures, membership denials, successful logins, and logout are recorded in authentication audit events. OTPs and provider credentials are never written to application tables or logs.
 
-Configure `SUPABASE_URL`, `SUPABASE_ANON_KEY`, `SUPABASE_SERVICE_ROLE_KEY`, and `AUTH_REDIRECT_URL` only in server runtime settings. The existing `VITE_SUPABASE_*` values remain browser-public for future direct read-only client use, but this authentication flow does not use them. In Supabase Auth URL Configuration, add the production and preview callback URLs, for example `/api/auth/callback`, and the final `/reset-password` URL.
+Supabase controls the token expiry and one-time use. Resend cooldown is enforced both by the persistent server limiter and the UI countdown. Verification attempt limits are server-side and persist across serverless instances.
 
-Apply the numbered authentication migrations in sequence to development and staging before production. Public registration is disabled; administrators invite users through the protected server endpoint.
+## Supabase email configuration
 
-RBAC and resource authorization are documented in [AUTHORIZATION.md](AUTHORIZATION.md). Apply migrations 011 and 012 after the authentication migrations before testing cross-organization or cross-Rider behavior.
+For local Supabase, `supabase/config.toml` sets signup disabled, OTP length 8, OTP expiry 300 seconds, and points the Magic Link email template to `supabase/templates/magic_link.html`. That template uses `{{ .Token }}` and displays SAGA / UNDERGRADUATE HUB branding, five-minute expiry, anti-sharing guidance, and the support address.
 
-## Known limitations
+For each hosted Supabase project, configure these settings manually in the Dashboard; editing local `config.toml` does not update a hosted project:
 
-Live login, role boundaries, token rotation, and PostgreSQL rate limiting must be tested with controlled identities in an isolated staging project. Local automated tests do not replace credentialed staging verification.
+1. In Authentication > Providers > Email, disable public signup, set OTP length to 8, set OTP expiry to 300 seconds, and set email send frequency consistently with the resend cooldown.
+2. In Authentication > Email Templates > Magic Link, use the provided branded HTML as the template body and retain `{{ .Token }}` as the code placeholder. Do not use a recovery/reset link template for OTP login.
+3. Configure verified custom SMTP and sender details in Authentication > SMTP Settings. Supabase Auth SMTP is separate from application reminder email configuration.
+4. In Authentication URL Configuration, allow the production and approved preview origins. Set `AUTH_REDIRECT_URL` to the same-origin `/api/auth/callback` URL for existing invitation links.
+5. Apply migrations 009 and 027 (and the rest of the documented migration sequence) to the target project. The service-role key remains server-only.
+
+Do not deploy automatically. First configure and verify a dedicated staging project and controlled mailboxes. Actual email delivery and the six live identities were not verified by local automated tests.
+
+## Testing and rollout
+
+In isolated staging, verify all six allowlisted Auth users and role-matched active memberships, then test unauthorized/unregistered email, mismatched role membership, invalid/expired/reused code, resend cooldown, excessive attempts, multiple organizations, session refresh, logout, and protected API denial. Confirm no request creates a user or membership. Keep the existing Auth users and memberships; removing password UI/endpoints does not require destructive database changes. Existing sessions remain usable until logout, expiry, or existing revocation behavior.
+
+RBAC and resource authorization are documented in [AUTHORIZATION.md](AUTHORIZATION.md). Automated local tests cannot replace controlled Supabase SMTP and identity testing.

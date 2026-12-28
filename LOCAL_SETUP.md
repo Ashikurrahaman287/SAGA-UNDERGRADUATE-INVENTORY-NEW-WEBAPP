@@ -62,7 +62,7 @@ VITE_SUPABASE_ANON_KEY=YOUR_PUBLISHABLE_OR_ANON_KEY
 SUPABASE_URL=https://YOUR-PROJECT.supabase.co
 SUPABASE_ANON_KEY=YOUR_PUBLISHABLE_OR_ANON_KEY
 SUPABASE_SERVICE_ROLE_KEY=YOUR_SERVICE_ROLE_KEY
-AUTH_REDIRECT_URL=http://localhost:5173/reset-password
+AUTH_REDIRECT_URL=http://localhost:5173/api/auth/callback
 
 SWIFTSMS_API_KEY=
 SWIFTSMS_BASE_URL=https://swiftsms.astgd.com
@@ -75,12 +75,9 @@ EMAIL_SMTP_PASSWORD=
 EMAIL_FROM_NAME=
 EMAIL_FROM_ADDRESS=
 
-ADMIN_PASSWORD=
-MOD_PASSWORD=
-RIDER_PASSWORD=
 ```
 
-Never place `SUPABASE_SERVICE_ROLE_KEY`, SwiftSMS credentials, email credentials, or role passwords in a `VITE_*` variable.
+Never place `SUPABASE_SERVICE_ROLE_KEY`, SwiftSMS credentials, or email credentials in a `VITE_*` variable.
 For application email through SMTP, set `EMAIL_PROVIDER=smtp` and provide the SMTP host, port, user, password, and sender address as server-only variables. Supabase Auth's SMTP settings do not automatically configure application reminder email.
 
 ### Link Supabase Cloud
@@ -96,7 +93,7 @@ Do not run a destructive database reset against a linked cloud project.
 
 ## 4. Create organization identities
 
-The app uses Supabase Auth identities and database memberships. Public registration is not enabled.
+The app uses Supabase Auth identities and database memberships. Public registration is disabled. Login is by email OTP only; the server-side allowlist in `api/lib/auth/otp-policy.ts` maps the six approved addresses to their required roles.
 
 ### Create an Auth user
 
@@ -107,7 +104,7 @@ In Supabase Dashboard:
 3. Confirm the email or enable confirmed status.
 4. Copy the generated Auth user UUID.
 
-Set the password separately in Supabase Auth. Keep `ADMIN_PASSWORD` synchronized only if that value is intentionally used for the admin account.
+Do not set or distribute application passwords for these identities. Existing Auth users and memberships are preserved; confirm each authorized email is an existing Auth user and has an active membership matching its allowlisted role.
 
 ### Create the organization
 
@@ -136,20 +133,22 @@ In `memberships`, create:
 - `is_active`: true
 - `rider_eligible`: true only for an active rider
 
-## 5. Configure Auth redirects
+## 5. Configure Auth OTP and invitation redirects
 
-In Supabase Authentication URL configuration, add:
+For local Supabase, `supabase/config.toml` configures email OTP for eight digits and 300 seconds, with public signup disabled. The branded template is `supabase/templates/magic_link.html` and uses Supabase's `{{ .Token }}` value. If using a hosted project, set those values manually in Authentication > Providers > Email and paste the template into Authentication > Email Templates > Magic Link.
+
+For local Supabase Auth URL configuration, allow:
 
 - `http://localhost:5173/**`
-- `http://localhost:5173/reset-password`
+- `http://localhost:5173/api/auth/callback`
 
 Keep `.env` set to:
 
 ```dotenv
-AUTH_REDIRECT_URL=http://localhost:5173/reset-password
+AUTH_REDIRECT_URL=http://localhost:5173/api/auth/callback
 ```
 
-Use `localhost`, not mixed `localhost` and `127.0.0.1`, while testing browser cookies.
+This redirect is retained for existing administrative invitation links; OTP login itself is same-origin and does not use a recovery redirect. Use `localhost`, not mixed `localhost` and `127.0.0.1`, while testing browser cookies. Configure custom SMTP in the Supabase Auth dashboard for actual email delivery. Do not send live OTPs from a production project during local testing.
 
 ## 6. Configure SwiftSMS
 
@@ -374,7 +373,7 @@ Use the same origin and host consistently:
 http://localhost:5173
 ```
 
-Do not switch between `localhost` and `127.0.0.1` during login or password reset.
+Do not switch between `localhost` and `127.0.0.1` during login.
 
 ### `/api/ready` is unavailable
 
@@ -395,7 +394,8 @@ Verify:
 - `profiles.id` matches the Auth user ID.
 - `memberships.user_id` matches the Auth user ID.
 - `memberships.is_active` is `true`.
-- The selected role matches an active membership role.
+- The Auth email matches one of the six server-side allowlist entries.
+- The allowlisted role matches an active membership role.
 - The organization cookie can select the intended organization.
 
 ### Supabase migration fails

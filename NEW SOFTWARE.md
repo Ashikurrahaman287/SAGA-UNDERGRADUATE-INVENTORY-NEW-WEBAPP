@@ -15,20 +15,20 @@ Build a clean, production-ready inventory and business operations system for SAG
 
 ## Roles and Access
 
-| Module / action | Admin | Moderator | Rider |
-|---|---:|---:|---:|
-| Dashboard and business analytics | Full | No admin dashboard; operational views only where needed | No |
-| Products and stock | Full | View/create/edit and daily stock operations | No |
-| Customers | Full | View/create/edit | Only customer details for assigned deliveries |
-| Sales / new sale / sales history | Full | View/create/manage sales | No |
-| Packaging | Full | View/update packaging | No |
-| Delivery | Full | Manage deliveries | Assigned deliveries only |
-| Suppliers and sellers | Full | No | No |
-| SMS/email sending and administration | Full | No administrative access | No |
-| Reports, accounting, costs | Full | No | No |
-| Returns/refunds | Full | Only if explicitly enabled by business policy | No |
-| CRM/loyalty, investments, system settings | Full | No | No |
-| User and role administration | Full | No | No |
+| Module / action                           | Admin |                                               Moderator |                                         Rider |
+| ----------------------------------------- | ----: | ------------------------------------------------------: | --------------------------------------------: |
+| Dashboard and business analytics          |  Full | No admin dashboard; operational views only where needed |                                            No |
+| Products and stock                        |  Full |             View/create/edit and daily stock operations |                                            No |
+| Customers                                 |  Full |                                        View/create/edit | Only customer details for assigned deliveries |
+| Sales / new sale / sales history          |  Full |                                View/create/manage sales |                                            No |
+| Packaging                                 |  Full |                                   View/update packaging |                                            No |
+| Delivery                                  |  Full |                                       Manage deliveries |                      Assigned deliveries only |
+| Suppliers and sellers                     |  Full |                                                      No |                                            No |
+| SMS/email sending and administration      |  Full |                                No administrative access |                                            No |
+| Reports, accounting, costs                |  Full |                                                      No |                                            No |
+| Returns/refunds                           |  Full |           Only if explicitly enabled by business policy |                                            No |
+| CRM/loyalty, investments, system settings |  Full |                                                      No |                                            No |
+| User and role administration              |  Full |                                                      No |                                            No |
 
 Authorization rules:
 
@@ -37,15 +37,13 @@ Authorization rules:
 - Riders can only read and update deliveries assigned to their authenticated identity. Requests for another rider's delivery must return `404` or `403` without leaking its contents.
 - Admin-only actions must stay Admin-only even when invoked directly by URL or API request.
 - Moderator access is limited to products, customers, sales, sales history, packaging, and delivery.
-- Shared role passwords identify a role, not an individual. Prefer individual user accounts with a role assignment; audit records must identify the authenticated user.
+- Authentication uses the server-managed email OTP allowlist; the server verifies the role against each active organization membership.
 
 ## Authentication and Sessions
 
-- Login screen offers Admin, Moderator, and Rider selection and accepts the matching account identity and password.
-- Password verification occurs server-side. If shared role credentials are required, read `ADMIN_PASSWORD`, `MOD_PASSWORD`, and `RIDER_PASSWORD` only in server runtime configuration.
-- Do not store plaintext passwords in the database, source code, browser storage, API responses, logs, or public build variables.
-- Use a well-supported identity provider or securely hashed individual passwords, HTTP-only cookies, `Secure` cookies over HTTPS, appropriate `SameSite`, CSRF protection for state-changing requests, session rotation at login, expiry, refresh/revocation, and logout.
-- Rate-limit login attempts using a shared/persistent store suitable for serverless deployments. Do not rely on per-process memory for production limits or sessions.
+- Login accepts an authorized email and an eight-digit Supabase email OTP; the browser cannot select a role.
+- Use Supabase Auth with HTTP-only cookies, `Secure` cookies over HTTPS, appropriate `SameSite`, CSRF protection for state-changing requests, session rotation at login, expiry, refresh/revocation, and logout.
+- Rate-limit OTP requests and verification using the shared persistent store. Do not rely on per-process memory for production limits or sessions.
 - Return a non-sensitive auth status response. Expired sessions must lead back to login rather than an indefinite loading state.
 - Record role and account identity in security/audit events. Do not log credentials, session tokens, or provider secrets.
 

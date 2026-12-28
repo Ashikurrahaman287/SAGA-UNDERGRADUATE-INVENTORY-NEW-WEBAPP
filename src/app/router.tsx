@@ -1,7 +1,6 @@
 import { lazy, Suspense, type ReactElement, type ReactNode } from 'react';
 import { createBrowserRouter, Navigate } from 'react-router-dom';
 import { AppLayout } from '../components/layout/AppLayout';
-import { ForgotPasswordPage, ResetPasswordPage } from '../features/auth/PasswordPages';
 import { LoginPage } from '../features/auth/LoginPage';
 import { ProtectedRoute, PublicOnlyRoute } from '../features/auth/ProtectedRoute';
 import { WelcomePage } from '../features/dashboard/WelcomePage';
@@ -128,7 +127,6 @@ function routeElement(element: ReactNode, label: string): ReactElement {
   return <Suspense fallback={<LoadingState label={label} />}>{element}</Suspense>;
 }
 
-
 export const router = createBrowserRouter([
   { path: '/', element: <WelcomePage /> },
   {
@@ -139,15 +137,6 @@ export const router = createBrowserRouter([
       </PublicOnlyRoute>
     ),
   },
-  {
-    path: '/forgot-password',
-    element: (
-      <PublicOnlyRoute>
-        <ForgotPasswordPage />
-      </PublicOnlyRoute>
-    ),
-  },
-  { path: '/reset-password', element: <ResetPasswordPage /> },
   {
     path: '/app',
     element: (
@@ -191,20 +180,41 @@ export const router = createBrowserRouter([
         path: 'packaging/:saleId/slip',
         element: routeElement(<PackingSlipPage />, 'Loading packing slip'),
       },
-      { path: 'payments', element: routeElement(<OperationsPage section="payments" />, 'Loading payments') },
+      {
+        path: 'payments',
+        element: routeElement(<OperationsPage section="payments" />, 'Loading payments'),
+      },
       { path: 'returns', element: routeElement(<ReturnsListPage />, 'Loading returns') },
       { path: 'returns/new', element: routeElement(<CreateReturnPage />, 'Loading return form') },
       { path: 'returns/:id', element: routeElement(<ReturnDetailPage />, 'Loading return') },
-      { path: 'costs', element: routeElement(<OperationsPage section="costs" />, 'Loading operational costs') },
-      { path: 'accounting', element: routeElement(<OperationsPage section="accounting" />, 'Loading accounting') },
-      { path: 'reports', element: routeElement(<OperationsPage section="reports" />, 'Loading reports') },
-      { path: 'reports/products', element: routeElement(<OperationsPage section="investments" />, 'Loading product performance') },
+      {
+        path: 'costs',
+        element: routeElement(<OperationsPage section="costs" />, 'Loading operational costs'),
+      },
+      {
+        path: 'accounting',
+        element: routeElement(<OperationsPage section="accounting" />, 'Loading accounting'),
+      },
+      {
+        path: 'reports',
+        element: routeElement(<OperationsPage section="reports" />, 'Loading reports'),
+      },
+      {
+        path: 'reports/products',
+        element: routeElement(
+          <OperationsPage section="investments" />,
+          'Loading product performance',
+        ),
+      },
       {
         path: 'communications',
         element: routeElement(<CommunicationsPage />, 'Loading communications'),
       },
       { path: 'crm', element: routeElement(<OperationsPage section="crm" />, 'Loading CRM') },
-      { path: 'investments', element: routeElement(<OperationsPage section="investments" />, 'Loading investments') },
+      {
+        path: 'investments',
+        element: routeElement(<OperationsPage section="investments" />, 'Loading investments'),
+      },
       {
         path: 'users',
         element: (

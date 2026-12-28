@@ -8,6 +8,7 @@ import { requirePermission } from '../../lib/auth/authorization-context.js';
 import { permissions } from '../../../src/lib/permissions/permission-registry.js';
 import { requireCsrf, requireSameOrigin } from '../../lib/auth/security.js';
 import { memberInviteSchema } from '../../../src/features/settings/member-validation.js';
+import { getAuthorizedRole } from '../../lib/auth/otp-policy.js';
 
 export default async function invite(
   request: VercelRequest,
@@ -21,6 +22,20 @@ export default async function invite(
     const input = memberInviteSchema.parse(await readJson(request));
     const context = await requirePermission(request, response, permissions.usersCreate);
     if (!context) return;
+    if (getAuthorizedRole(input.email) !== input.role) {
+      sendJson(
+        response,
+        403,
+        {
+          error: {
+            code: 'EMAIL_NOT_AUTHORIZED_FOR_ROLE',
+            message: 'This email is not authorized for that role.',
+          },
+        },
+        requestId,
+      );
+      return;
+    }
     const env = getServerEnv();
     if (!env.AUTH_REDIRECT_URL) throw new Error('Authentication configuration is unavailable.');
     const admin = getSupabaseServerClient();

@@ -1,3 +1,20 @@
 # Local Supabase CLI configuration is intentionally minimal for Task 01.
 # Database schemas, auth policies, and storage buckets are defined in later tasks.
 project_id = "saga-inventory"
+
+[auth]
+enabled = true
+site_url = "http://localhost:5173"
+additional_redirect_urls = ["http://localhost:5173/**"]
+enable_signup = false
+
+[auth.email]
+enable_signup = false
+enable_confirmations = true
+max_frequency = "1m"
+otp_length = 8
+otp_expiry = 300
+
+[auth.email.template.magic_link]
+subject = "Your SAGA Inventory sign-in code"
+content_path = "./supabase/templates/magic_link.html"

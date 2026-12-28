@@ -17,7 +17,7 @@ function renderLogin(): void {
   );
 }
 
-it('renders accessible login controls after an unauthenticated session check', async () => {
+it('renders password-free email login after an unauthenticated session check', async () => {
   vi.stubGlobal(
     'fetch',
     vi
@@ -31,11 +31,54 @@ it('renders accessible login controls after an unauthenticated session check', a
   );
   renderLogin();
   expect(await screen.findByRole('heading', { name: 'Welcome back' })).toBeInTheDocument();
-  expect(screen.getByLabelText('Account identity')).toBeInTheDocument();
-  expect(screen.getByRole('radio', { name: 'Admin' })).toBeInTheDocument();
+  expect(screen.getByLabelText('Email address')).toBeInTheDocument();
+  expect(screen.getByRole('button', { name: 'Continue' })).toBeInTheDocument();
+  expect(screen.queryByLabelText(/password/i)).not.toBeInTheDocument();
+  expect(screen.queryByRole('radio')).not.toBeInTheDocument();
 });
 
-it('toggles password visibility without leaving the form', async () => {
+it('requests and verifies an eight-digit email code', async () => {
+  const fetchMock = vi
+    .fn()
+    .mockResolvedValueOnce(
+      new Response(JSON.stringify({ csrfToken: 'csrf-token' }), { status: 200 }),
+    )
+    .mockResolvedValueOnce(new Response(JSON.stringify({ authenticated: false }), { status: 200 }))
+    .mockResolvedValueOnce(
+      new Response(
+        JSON.stringify({ message: 'If this address is authorized, a sign-in code has been sent.' }),
+        { status: 200 },
+      ),
+    )
+    .mockResolvedValueOnce(new Response(JSON.stringify({ authenticated: true }), { status: 200 }))
+    .mockResolvedValueOnce(
+      new Response(JSON.stringify({ csrfToken: 'csrf-token' }), { status: 200 }),
+    )
+    .mockResolvedValueOnce(new Response(JSON.stringify({ authenticated: false }), { status: 200 }));
+  vi.stubGlobal('fetch', fetchMock);
+  const user = userEvent.setup();
+  renderLogin();
+  await screen.findByRole('heading', { name: 'Welcome back' });
+  await user.type(screen.getByLabelText('Email address'), 'admin@example.com');
+  await user.click(screen.getByRole('button', { name: 'Continue' }));
+  expect(await screen.findByLabelText('Eight-digit code')).toBeInTheDocument();
+  await user.type(screen.getByLabelText('Eight-digit code'), '12345678');
+  await user.click(screen.getByRole('button', { name: 'Verify and Sign In' }));
+  await waitFor(() =>
+    expect(fetchMock).toHaveBeenCalledWith(
+      '/api/auth/otp/verify',
+      expect.objectContaining({
+        body: JSON.stringify({ email: 'admin@example.com', token: '12345678' }),
+      }),
+    ),
+  );
+  expect(fetchMock).toHaveBeenCalledWith(
+    '/api/auth/otp/request',
+    expect.objectContaining({ body: JSON.stringify({ email: 'admin@example.com' }) }),
+  );
+});
+
+it('disables verification until all eight digits are entered', async () => {
   vi.stubGlobal(
     'fetch',
     vi
@@ -45,13 +88,27 @@ it('toggles password visibility without leaving the form', async () => {
       )
       .mockResolvedValueOnce(
         new Response(JSON.stringify({ authenticated: false }), { status: 200 }),
+      )
+      .mockResolvedValueOnce(
+        new Response(
+          JSON.stringify({
+            message: 'If this address is authorized, a sign-in code has been sent.',
+          }),
+          { status: 200 },
+        ),
       ),
   );
+  const user = userEvent.setup();
   renderLogin();
   await screen.findByRole('heading', { name: 'Welcome back' });
-  const password = screen.getByPlaceholderText('Enter your password');
-  await userEvent.type(password, 'temporary-password');
-  await userEvent.click(screen.getByRole('button', { name: 'Show password' }));
-  await waitFor(() => expect(password).toHaveAttribute('type', 'text'));
-  expect(screen.getByRole('button', { name: 'Hide password' })).toBeInTheDocument();
+  await user.type(screen.getByLabelText('Email address'), 'admin@example.com');
+  await user.click(screen.getByRole('button', { name: 'Continue' }));
+  const code = await screen.findByLabelText('Eight-digit code');
+  const verify = screen.getByRole('button', { name: 'Verify and Sign In' });
+  expect(verify).toBeDisabled();
+  await user.type(code, '1234567');
+  expect(verify).toBeDisabled();
+  await user.type(code, '8');
+  expect(verify).toBeEnabled();
+  expect(screen.queryByText(/forgot password/i)).not.toBeInTheDocument();
 });

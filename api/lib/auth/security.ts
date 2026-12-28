@@ -1,7 +1,6 @@
-import { createHash, randomBytes } from 'node:crypto';
+import { randomBytes } from 'node:crypto';
 import type { VercelRequest, VercelResponse } from '@vercel/node';
 import { stringifySetCookie } from 'cookie';
-import { getSupabaseServerClient } from '../supabase.js';
 
 const csrfCookie = 'saga_csrf';
 const isProduction = process.env.NODE_ENV === 'production';
@@ -36,16 +35,28 @@ export function requireCsrf(request: VercelRequest): void {
     throw new SecurityError('CSRF validation failed.', 'CSRF_FAILED');
 }
 
-export function requireSameOrigin(request: VercelRequest): void {
+export function requireSameOrigin(request: VercelRequest, required = false): void {
   const origin = request.headers.origin;
-  if (!origin) return;
+  if (!origin) {
+    if (required) throw new SecurityError('Invalid request origin.', 'INVALID_ORIGIN');
+    return;
+  }
   const host = request.headers.host;
-  if (!host || new URL(origin).host !== host)
+  const forwardedProto = request.headers['x-forwarded-proto'];
+  const protocol =
+    typeof forwardedProto === 'string'
+      ? forwardedProto.split(',')[0].trim()
+      : process.env.NODE_ENV === 'production'
+        ? 'https'
+        : 'http';
+  let originUrl: URL;
+  try {
+    originUrl = new URL(origin);
+  } catch {
     throw new SecurityError('Invalid request origin.', 'INVALID_ORIGIN');
-}
-
-export function hashRateKey(ip: string, email: string): string {
-  return createHash('sha256').update(`${ip}|${email.trim().toLowerCase()}`).digest('hex');
+  }
+  if (!host || originUrl.origin !== `${protocol}://${host}`)
+    throw new SecurityError('Invalid request origin.', 'INVALID_ORIGIN');
 }
 
 export function getClientIp(request: VercelRequest): string {
@@ -55,19 +66,6 @@ export function getClientIp(request: VercelRequest): string {
       ? forwarded.split(',')[0]
       : request.socket.remoteAddress || 'unknown'
   ).trim();
-}
-
-export async function consumeLoginLimit(
-  request: VercelRequest,
-  email: string,
-): Promise<{ allowed: boolean; retryAfter: number }> {
-  const result = await getSupabaseServerClient().rpc('consume_auth_rate_limit', {
-    p_rate_key: hashRateKey(getClientIp(request), email),
-    p_limit: 8,
-    p_window_seconds: 900,
-  });
-  if (result.error || !result.data?.[0]) return { allowed: false, retryAfter: 60 };
-  return { allowed: result.data[0].allowed, retryAfter: result.data[0].retry_after_seconds };
 }
 
 export class SecurityError extends Error {

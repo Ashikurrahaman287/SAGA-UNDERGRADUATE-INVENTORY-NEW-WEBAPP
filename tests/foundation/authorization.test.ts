@@ -6,8 +6,21 @@ import {
   hasPermission,
 } from '../../src/lib/permissions/permission-utils';
 import { permissions } from '../../src/lib/permissions/permission-registry';
+import { getAuthorizedRole } from '../../api/lib/auth/otp-policy';
+import { requireSameOrigin, SecurityError } from '../../api/lib/auth/security';
+import type { VercelRequest } from '@vercel/node';
 
 describe('authorization matrix', () => {
+  it('maps only the six approved email identities to fixed roles', () => {
+    expect(getAuthorizedRole('ashik@undergraduatehub.com')).toBe('admin');
+    expect(getAuthorizedRole('JANNAT@UNDERGRADUATEHUB.COM')).toBe('admin');
+    expect(getAuthorizedRole('nishuthetomlover@gmail.com')).toBe('admin');
+    expect(getAuthorizedRole('rider@undergraduatehub.com')).toBe('rider');
+    expect(getAuthorizedRole('mod@undergraduatehub.com')).toBe('moderator');
+    expect(getAuthorizedRole('mod@spudblocks.com')).toBe('moderator');
+    expect(getAuthorizedRole('unlisted@example.com')).toBeUndefined();
+  });
+
   it('grants Admin all registered permissions', () => {
     expect(hasPermission('admin', permissions.accountingManage)).toBe(true);
     expect(hasPermission('admin', permissions.usersDeactivate)).toBe(true);
@@ -67,5 +80,25 @@ describe('authorization matrix', () => {
       'Delivery',
     ]);
     expect(labels('rider')).toEqual(['Delivery']);
+  });
+});
+
+describe('OTP request origin checks', () => {
+  it('requires matching scheme and host, and rejects a missing origin', () => {
+    expect(() =>
+      requireSameOrigin(
+        { headers: { origin: 'http://localhost:5173', host: 'localhost:5173' } } as VercelRequest,
+        true,
+      ),
+    ).not.toThrow();
+    expect(() =>
+      requireSameOrigin(
+        { headers: { origin: 'https://localhost:5173', host: 'localhost:5173' } } as VercelRequest,
+        true,
+      ),
+    ).toThrow(SecurityError);
+    expect(() =>
+      requireSameOrigin({ headers: { host: 'localhost:5173' } } as VercelRequest, true),
+    ).toThrow(SecurityError);
   });
 });

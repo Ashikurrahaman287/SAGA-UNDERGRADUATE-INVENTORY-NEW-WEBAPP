@@ -6,34 +6,37 @@ Authorization is evaluated at four boundaries: React route and presentation guar
 
 The shared permission vocabulary is in `src/lib/permissions/permission-registry.ts`. `api/lib/auth/authorization-context.ts` is the backend enforcement boundary and records denied permission checks. Business endpoints use `requirePermission` and must retain that server-side authorization boundary.
 
+OTP login derives the expected role from the server-only authorized email registry. The selected organization must have an active membership for the verified Auth user with that exact role. Frontend role state is presentation-only and no login request accepts a role from the browser.
+
 ## Permission matrix
 
-| Area                                | Admin                         | Moderator                       | Rider                                                              |
-| ----------------------------------- | ----------------------------- | ------------------------------- | ------------------------------------------------------------------ |
-| Workspace                           | View                          | View                            | View                                                               |
-| Dashboard/analytics                 | Full                          | Denied                          | Denied                                                             |
-| Products/inventory                  | Full                          | View/create/update/stock adjust | Denied                                                             |
+| Area                                | Admin                         | Moderator                       | Rider                                        |
+| ----------------------------------- | ----------------------------- | ------------------------------- | -------------------------------------------- |
+| Workspace                           | View                          | View                            | View                                         |
+| Dashboard/analytics                 | Full                          | Denied                          | Denied                                       |
+| Products/inventory                  | Full                          | View/create/update/stock adjust | Denied                                       |
 | Customers                           | Full                          | View/create/update              | Denied except minimal assigned-delivery data |
-| Sales/history                       | Full                          | View/create/update              | Denied                                                             |
-| Packaging                           | Full                          | View/update                     | Denied                                                             |
-| Delivery                            | Full/assign/reassign/complete | View/update/complete            | Assigned view/update/complete only                                 |
-| Payments                            | Full                          | Not enabled by default          | Collection only in assigned workflow                               |
-| Suppliers/sellers                   | Full                          | Denied                          | Denied                                                             |
-| Reports/accounting/costs            | Full                          | Denied                          | Denied                                                             |
-| Returns/refunds                     | Full                          | Denied by default               | Denied                                                             |
-| Communications/settings/users/audit | Full                          | Denied                          | Denied                                                             |
-| Optional CRM/investments            | Full when enabled             | Denied                          | Denied                                                             |
+| Sales/history                       | Full                          | View/create/update              | Denied                                       |
+| Packaging                           | Full                          | View/update                     | Denied                                       |
+| Delivery                            | Full/assign/reassign/complete | View/update/complete            | Assigned view/update/complete only           |
+| Payments                            | Full                          | Not enabled by default          | Collection only in assigned workflow         |
+| Suppliers/sellers                   | Full                          | Denied                          | Denied                                       |
+| Reports/accounting/costs            | Full                          | Denied                          | Denied                                       |
+| Returns/refunds                     | Full                          | Denied by default               | Denied                                       |
+| Communications/settings/users/audit | Full                          | Denied                          | Denied                                       |
+| Optional CRM/investments            | Full when enabled             | Denied                          | Denied                                       |
 
 The authenticated UI exposes role-appropriate operational modules. Navigation filtering is a usability boundary, not a security control.
 
 ## Backend flow
 
-1. `getAuthContext` calls Supabase `auth.getUser()` through the SSR cookie client.
-2. Active memberships are loaded from the database, and the HttpOnly organization context is matched against those memberships.
-3. `requireAuthorization` resolves the trusted organization and role and checks the centralized permission registry.
-4. Resource helpers add tenant and ownership predicates. Rider delivery access requires `rider_user_id = auth.uid()` and returns no row for another Rider.
-5. Denials use 401 for missing identity, 403 for a verified but disallowed operation, and 404 for intentionally hidden resources.
-6. Denials and privileged changes are written to `audit_logs` with actor, organization, action, entity, and request ID where available.
+1. OTP verification calls Supabase `auth.verifyOtp()` and then `auth.getUser()` through the SSR cookie client; the email must map to an authorized role.
+2. Only active memberships with the registry-derived role are considered at login. Organization selection is verified again server-side and stored in an HttpOnly context cookie.
+3. `getAuthContext` reloads the active memberships and matches the organization cookie against them.
+4. `requireAuthorization` resolves the trusted organization and role and checks the centralized permission registry.
+5. Resource helpers add tenant and ownership predicates. Rider delivery access requires `rider_user_id = auth.uid()` and returns no row for another Rider.
+6. Denials use 401 for missing identity, 403 for a verified but disallowed operation, and 404 for intentionally hidden resources.
+7. Denials and privileged changes are written to `audit_logs` with actor, organization, action, entity, and request ID where available.
 
 ## RLS and database hardening
 

@@ -50,9 +50,6 @@ async function bundleChecks() {
     'SUPABASE_SERVICE_ROLE_KEY',
     'SERVICE_ROLE',
     'SWIFTSMS_API_KEY',
-    'ADMIN_PASSWORD',
-    'MOD_PASSWORD',
-    'RIDER_PASSWORD',
     'localhost:',
     '127.0.0.1:',
     'test@example.com',
@@ -133,11 +130,15 @@ async function apiChecks() {
 
 async function credentialedCookieChecks() {
   const email = process.env.SMOKE_EMAIL;
-  const password = process.env.SMOKE_PASSWORD;
-  if (!email || !password) {
+  const token = process.env.SMOKE_OTP;
+  if (!email || !token) {
     globalThis.console.log(
-      'SKIP credentialed login/logout checks (SMOKE_EMAIL and SMOKE_PASSWORD are not configured)',
+      'SKIP credentialed login/logout checks (SMOKE_EMAIL and a fresh SMOKE_OTP are not configured)',
     );
+    return;
+  }
+  if (!/^\d{8}$/.test(token)) {
+    check(false, 'SMOKE_OTP is an eight-digit code');
     return;
   }
   const origin = new globalThis.URL(baseUrl).origin;
@@ -147,10 +148,10 @@ async function credentialedCookieChecks() {
   const csrfBody = await csrfResponse.json();
   check(
     csrfResponse.status === 200 && typeof csrfBody.csrfToken === 'string',
-    'CSRF token established for login',
+    'CSRF token established for OTP verification',
   );
   const cookieHeader = () => [...jar].map(([name, value]) => `${name}=${value}`).join('; ');
-  const login = await request('/api/auth/login', {
+  const verify = await request('/api/auth/otp/verify', {
     method: 'POST',
     headers: {
       Origin: origin,
@@ -158,14 +159,41 @@ async function credentialedCookieChecks() {
       'Content-Type': 'application/json',
       'X-CSRF-Token': csrfBody.csrfToken,
     },
-    body: JSON.stringify({ email, password, role: process.env.SMOKE_ROLE || 'admin' }),
+    body: JSON.stringify({ email, token }),
   });
-  const loginCookies = setCookies(login.headers);
-  updateCookieJar(jar, loginCookies);
-  const authenticatedCookies = loginCookies.filter((cookie) => /^(sb-|saga_org_id=)/i.test(cookie));
+  const verifyCookies = setCookies(verify.headers);
+  updateCookieJar(jar, verifyCookies);
+  const verifyBody = await verify.json().catch(() => ({}));
+  let organizationCookies = [];
+  if (verify.ok && verifyBody.organizationSelectionRequired) {
+    const firstOrganization = verifyBody.organizations?.[0]?.id;
+    if (firstOrganization) {
+      const selection = await request('/api/auth/otp/organization', {
+        method: 'POST',
+        headers: {
+          Origin: origin,
+          Cookie: cookieHeader(),
+          'Content-Type': 'application/json',
+          'X-CSRF-Token': csrfBody.csrfToken,
+        },
+        body: JSON.stringify({ organizationId: firstOrganization }),
+      });
+      organizationCookies = setCookies(selection.headers);
+      updateCookieJar(jar, organizationCookies);
+      check(selection.ok, 'verified session can select an active organization');
+    } else {
+      check(false, 'organization options are returned for multi-organization identity');
+    }
+  }
+  const authenticatedCookies = [...verifyCookies, ...organizationCookies].filter((cookie) =>
+    /^(sb-|saga_org_id=)/i.test(cookie),
+  );
+  const organizationSelected =
+    !verifyBody.organizationSelectionRequired ||
+    organizationCookies.some((cookie) => /^saga_org_id=/i.test(cookie));
   check(
-    login.ok && authenticatedCookies.length > 0,
-    'credentialed login establishes an authenticated session',
+    verify.ok && authenticatedCookies.length > 0 && organizationSelected,
+    'credentialed OTP verification establishes an authenticated session',
   );
   check(
     authenticatedCookies.every((cookie) => /httponly/i.test(cookie)),

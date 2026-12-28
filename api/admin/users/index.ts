@@ -9,6 +9,7 @@ import { methodNotAllowed, readJson, sendAuthFailure } from '../../lib/auth/http
 import { requireCsrf, requireSameOrigin } from '../../lib/auth/security.js';
 import { permissions } from '../../../src/lib/permissions/permission-registry.js';
 import { memberInviteSchema } from '../../../src/features/settings/member-validation.js';
+import { getAuthorizedRole } from '../../lib/auth/otp-policy.js';
 
 function queryValue(value: string | string[] | undefined): string | undefined {
   return Array.isArray(value) ? value[0] : value;
@@ -102,6 +103,21 @@ export default async function users(
     }
 
     const input = memberInviteSchema.parse(await readJson(request));
+    if (getAuthorizedRole(input.email) !== input.role) {
+      sendJson(
+        response,
+        403,
+        {
+          error: {
+            code: 'EMAIL_NOT_AUTHORIZED_FOR_ROLE',
+            message: 'This email is not authorized for that role.',
+          },
+          requestId,
+        },
+        requestId,
+      );
+      return;
+    }
     const env = getServerEnv();
     if (!env.AUTH_REDIRECT_URL) throw new Error('Authentication configuration is unavailable.');
     const { data: invite, error: inviteError } = await admin.auth.admin.inviteUserByEmail(
