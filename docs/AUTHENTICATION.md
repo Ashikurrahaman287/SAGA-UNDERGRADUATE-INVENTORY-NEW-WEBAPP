@@ -6,15 +6,17 @@ SAGA uses Supabase Auth email OTP through same-origin server endpoints. The brow
 
 The server owns the authorized email-to-role registry in `api/lib/auth/otp-policy.ts`:
 
-| Role      | Authorized email addresses                                                                |
-| --------- | ----------------------------------------------------------------------------------------- |
-| Admin     | `ashik@undergraduatehub.com`, `jannat@undergraduatehub.com`, `nishuthetomlover@gmail.com` |
-| Moderator | `mod@undergraduatehub.com`, `mod@spudblocks.com`                                          |
-| Rider     | `rider@undergraduatehub.com`                                                              |
+| Role      | Authorized email addresses                                                                                                                        |
+| --------- | ------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Admin     | `ashik@undergraduatehub.com`, `ashikweb3.o@gmail.com`, `jannat@undergraduatehub.com`, `janant@undergraduatehub.com`, `nishuthetomlover@gmail.com` |
+| Moderator | `mod@undergraduatehub.com`, `mod@spudblocks.com`, `moderator@saga.local`                                                                          |
+| Rider     | `rider@undergraduatehub.com`, `rider@saga.local`, `rider@spudblocks.com`                                                                          |
 
 Emails are trimmed and lowercased. OTP requests are sent only for allowlisted addresses with an existing Supabase Auth identity. The browser cannot provide a role. After OTP verification the server reloads the Auth identity and permits only an active membership whose role equals the allowlisted role. Login never creates users, memberships, or role grants.
 
-Migration `20261229124000_authorized_membership_roles.sql` mirrors these six mappings in the database function `public.authorized_role_for_email(text)`. A Vitest parity test compares the SQL mapping with `api/lib/auth/otp-policy.ts`; update both in one reviewed change. The database function is not executable by application roles. The existing `memberships_admin_safety` trigger reads email from `auth.users` and rejects unapproved addresses or role mismatches for every insert/update, including the service-role Admin RPCs. A second trigger prevents changing an Auth email when that change would invalidate an existing membership. The migration preflights existing memberships and aborts without altering rows if any identity or role is not approved.
+Migration `20261229124000_authorized_membership_roles.sql` mirrors these eleven mappings in the database function `public.authorized_role_for_email(text)`. A Vitest parity test compares the SQL mapping with `api/lib/auth/otp-policy.ts`; update both in one reviewed change. The database function is not executable by application roles. The existing `memberships_admin_safety` trigger reads email from `auth.users` and rejects unapproved addresses or role mismatches for every insert/update, including the service-role Admin RPCs. A second trigger prevents changing an Auth email when that change would invalidate an existing membership. The migration preflights existing memberships and aborts without altering rows if any identity or role is not approved.
+
+The legacy addresses were approved using the roles currently present in the production `saga-inventory` memberships. The two `@saga.local` addresses are not publicly routable email domains; listing them in the allowlist does not make production Supabase OTP delivery possible. Replace those Auth emails with deliverable, owner-verified addresses before relying on OTP login for those identities.
 
 ## Endpoints
 
@@ -61,10 +63,10 @@ Apply migration `20261229124000_authorized_membership_roles.sql` after the exist
 
 To approve another staff identity, review and update both the OTP registry and SQL mapping in one migration/PR, update the parity/security tests, create or confirm the Auth identity through Supabase Authentication, then provision the membership through the protected Admin server path. A new role or arbitrary address is never authorized by a profile field, JWT metadata, or direct SQL membership write.
 
-Do not deploy automatically. First configure and verify a dedicated staging project and controlled mailboxes. Actual email delivery and the six live identities were not verified by local automated tests.
+Do not deploy automatically. First configure and verify a dedicated staging project and controlled mailboxes. The current production inspection found the canonical Jannat Auth identity missing and `nishuthetomlover@gmail.com` assigned Rider instead of Admin. Resolve those before applying the migration. Actual email delivery was not verified by local automated tests.
 
 ## Testing and rollout
 
-In isolated staging, verify all six allowlisted Auth users and role-matched active memberships, then test unauthorized/unregistered email, mismatched role membership, invalid/expired/reused code, resend cooldown, excessive attempts, multiple organizations, session refresh, logout, and protected API denial. Confirm no request creates a user or membership. Keep the existing Auth users and memberships; removing password UI/endpoints does not require destructive database changes. Existing sessions remain usable until logout, expiry, or existing revocation behavior.
+In isolated staging, verify all eleven allowlisted Auth users and role-matched active memberships, then test unauthorized/unregistered email, mismatched role membership, invalid/expired/reused code, resend cooldown, excessive attempts, multiple organizations, session refresh, logout, and protected API denial. Confirm no request creates a user or membership. Keep the existing Auth users and memberships; removing password UI/endpoints does not require destructive database changes. Existing sessions remain usable until logout, expiry, or existing revocation behavior.
 
 RBAC and resource authorization are documented in [AUTHORIZATION.md](AUTHORIZATION.md). Automated local tests cannot replace controlled Supabase SMTP and identity testing.

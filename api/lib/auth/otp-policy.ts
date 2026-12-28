@@ -7,11 +7,16 @@ import { getClientIp } from './security.js';
 
 const authorizedRoles = new Map<string, 'admin' | 'moderator' | 'rider'>([
   ['ashik@undergraduatehub.com', 'admin'],
+  ['ashikweb3.o@gmail.com', 'admin'],
   ['jannat@undergraduatehub.com', 'admin'],
+  ['janant@undergraduatehub.com', 'admin'],
   ['nishuthetomlover@gmail.com', 'admin'],
   ['rider@undergraduatehub.com', 'rider'],
+  ['rider@saga.local', 'rider'],
+  ['rider@spudblocks.com', 'rider'],
   ['mod@undergraduatehub.com', 'moderator'],
   ['mod@spudblocks.com', 'moderator'],
+  ['moderator@saga.local', 'moderator'],
 ]);
 
 export function normalizeEmail(email: string): string {

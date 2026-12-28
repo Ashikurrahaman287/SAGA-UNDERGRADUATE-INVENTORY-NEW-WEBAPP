@@ -9,11 +9,16 @@ set search_path = pg_catalog
 as $$
   select case lower(regexp_replace(p_email, '^[[:space:]]+|[[:space:]]+$', '', 'g'))
     when 'ashik@undergraduatehub.com' then 'admin'::public.app_role
+    when 'ashikweb3.o@gmail.com' then 'admin'::public.app_role
     when 'jannat@undergraduatehub.com' then 'admin'::public.app_role
+    when 'janant@undergraduatehub.com' then 'admin'::public.app_role
     when 'nishuthetomlover@gmail.com' then 'admin'::public.app_role
     when 'rider@undergraduatehub.com' then 'rider'::public.app_role
+    when 'rider@saga.local' then 'rider'::public.app_role
+    when 'rider@spudblocks.com' then 'rider'::public.app_role
     when 'mod@undergraduatehub.com' then 'moderator'::public.app_role
     when 'mod@spudblocks.com' then 'moderator'::public.app_role
+    when 'moderator@saga.local' then 'moderator'::public.app_role
     else null::public.app_role
   end;
 $$;

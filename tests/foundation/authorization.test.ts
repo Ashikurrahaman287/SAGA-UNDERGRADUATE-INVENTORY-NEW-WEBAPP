@@ -14,13 +14,18 @@ import { resolve } from 'node:path';
 import { getAuthorizedRoleEntries } from '../../api/lib/auth/otp-policy';
 
 describe('authorization matrix', () => {
-  it('maps only the six approved email identities to fixed roles', () => {
+  it('maps only the eleven approved email identities to fixed roles', () => {
     expect(getAuthorizedRole('ashik@undergraduatehub.com')).toBe('admin');
+    expect(getAuthorizedRole('ashikweb3.o@gmail.com')).toBe('admin');
     expect(getAuthorizedRole('JANNAT@UNDERGRADUATEHUB.COM')).toBe('admin');
+    expect(getAuthorizedRole('janant@undergraduatehub.com')).toBe('admin');
     expect(getAuthorizedRole('nishuthetomlover@gmail.com')).toBe('admin');
     expect(getAuthorizedRole('rider@undergraduatehub.com')).toBe('rider');
+    expect(getAuthorizedRole('rider@saga.local')).toBe('rider');
+    expect(getAuthorizedRole('rider@spudblocks.com')).toBe('rider');
     expect(getAuthorizedRole('mod@undergraduatehub.com')).toBe('moderator');
     expect(getAuthorizedRole('mod@spudblocks.com')).toBe('moderator');
+    expect(getAuthorizedRole('moderator@saga.local')).toBe('moderator');
     expect(getAuthorizedRole('unlisted@example.com')).toBeUndefined();
   });
 
@@ -33,7 +38,7 @@ describe('authorization matrix', () => {
       ...sql.matchAll(/when '([^']+)' then '(admin|moderator|rider)'::public\.app_role/gi),
     ].map(([, email, role]) => [email, role]);
 
-    expect(sqlEntries).toHaveLength(6);
+    expect(sqlEntries).toHaveLength(11);
     expect(new Map(sqlEntries)).toEqual(new Map(getAuthorizedRoleEntries()));
   });
 

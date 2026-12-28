@@ -8,7 +8,7 @@ The shared permission vocabulary is in `src/lib/permissions/permission-registry.
 
 OTP login derives the expected role from the server-only authorized email registry. The selected organization must have an active membership for the verified Auth user with that exact role. Frontend role state is presentation-only and no login request accepts a role from the browser.
 
-Database enforcement is defined in migration `20261229124000_authorized_membership_roles.sql`. Its immutable SQL mapping mirrors the OTP registry. The existing `memberships_admin_safety` trigger resolves each membership's email from `auth.users` and rejects unknown emails or role mismatches on insert and update; deactivation/reactivation is subject to the same check. A guarded Auth email update cannot make an existing membership invalid. The database preflight aborts on pre-existing mismatch rather than changing data.
+Database enforcement is defined in migration `20261229124000_authorized_membership_roles.sql`. Its immutable SQL mapping mirrors the eleven-entry OTP registry, including approved legacy addresses. The existing `memberships_admin_safety` trigger resolves each membership's email from `auth.users` and rejects unknown emails or role mismatches on insert and update; deactivation/reactivation is subject to the same check. A guarded Auth email update cannot make an existing membership invalid. The database preflight aborts on pre-existing mismatch rather than changing data. The `@saga.local` entries cannot receive mail on the public Internet and require replacement with deliverable addresses before production OTP use.
 
 ## Permission matrix
 

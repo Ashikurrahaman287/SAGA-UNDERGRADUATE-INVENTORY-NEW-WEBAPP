@@ -1,7 +1,7 @@
 begin;
-select plan(32);
+select plan(42);
 
--- All approved users must already exist in Supabase Auth. The unapproved test
+-- All eleven approved users must already exist in Supabase Auth. The unapproved test
 -- identity is created manually in the isolated test project, never by SQL.
 do $$
 declare
@@ -10,11 +10,16 @@ begin
   select approved.email into missing_email
   from (values
     ('ashik@undergraduatehub.com'),
+    ('ashikweb3.o@gmail.com'),
     ('jannat@undergraduatehub.com'),
+    ('janant@undergraduatehub.com'),
     ('nishuthetomlover@gmail.com'),
     ('rider@undergraduatehub.com'),
+    ('rider@saga.local'),
+    ('rider@spudblocks.com'),
     ('mod@undergraduatehub.com'),
-    ('mod@spudblocks.com')
+    ('mod@spudblocks.com'),
+    ('moderator@saga.local')
   ) as approved(email)
   where not exists (
     select 1 from auth.users u
@@ -39,11 +44,16 @@ $$;
 
 select set_config('saga_test.org', gen_random_uuid()::text, true);
 select set_config('saga_test.admin_ashik', (select id::text from auth.users where lower(btrim(email)) = 'ashik@undergraduatehub.com'), true);
+select set_config('saga_test.admin_ashik_legacy', (select id::text from auth.users where lower(btrim(email)) = 'ashikweb3.o@gmail.com'), true);
 select set_config('saga_test.admin_jannat', (select id::text from auth.users where lower(btrim(email)) = 'jannat@undergraduatehub.com'), true);
+select set_config('saga_test.admin_janant_legacy', (select id::text from auth.users where lower(btrim(email)) = 'janant@undergraduatehub.com'), true);
 select set_config('saga_test.admin_nishu', (select id::text from auth.users where lower(btrim(email)) = 'nishuthetomlover@gmail.com'), true);
 select set_config('saga_test.rider', (select id::text from auth.users where lower(btrim(email)) = 'rider@undergraduatehub.com'), true);
+select set_config('saga_test.rider_saga_legacy', (select id::text from auth.users where lower(btrim(email)) = 'rider@saga.local'), true);
+select set_config('saga_test.rider_spudblocks_legacy', (select id::text from auth.users where lower(btrim(email)) = 'rider@spudblocks.com'), true);
 select set_config('saga_test.mod_hub', (select id::text from auth.users where lower(btrim(email)) = 'mod@undergraduatehub.com'), true);
 select set_config('saga_test.mod_spud', (select id::text from auth.users where lower(btrim(email)) = 'mod@spudblocks.com'), true);
+select set_config('saga_test.mod_saga_legacy', (select id::text from auth.users where lower(btrim(email)) = 'moderator@saga.local'), true);
 select set_config('saga_test.unapproved', (
   select u.id::text from auth.users u
   where public.authorized_role_for_email(u.email) is null
@@ -59,11 +69,16 @@ values (
 );
 
 select is(public.authorized_role_for_email('ashik@undergraduatehub.com')::text, 'admin', 'Ashik is mapped to Admin');
+select is(public.authorized_role_for_email('ashikweb3.o@gmail.com')::text, 'admin', 'Ashik legacy address is mapped to Admin');
 select is(public.authorized_role_for_email('jannat@undergraduatehub.com')::text, 'admin', 'Jannat is mapped to Admin');
+select is(public.authorized_role_for_email('janant@undergraduatehub.com')::text, 'admin', 'Jannat legacy address is mapped to Admin');
 select is(public.authorized_role_for_email('nishuthetomlover@gmail.com')::text, 'admin', 'Nishu is mapped to Admin');
 select is(public.authorized_role_for_email('rider@undergraduatehub.com')::text, 'rider', 'Rider identity is mapped to Rider');
+select is(public.authorized_role_for_email('rider@saga.local')::text, 'rider', 'Rider legacy local address is mapped to Rider');
+select is(public.authorized_role_for_email('rider@spudblocks.com')::text, 'rider', 'Rider Spudblocks address is mapped to Rider');
 select is(public.authorized_role_for_email('mod@undergraduatehub.com')::text, 'moderator', 'Undergraduate Hub moderator is mapped to Moderator');
 select is(public.authorized_role_for_email('mod@spudblocks.com')::text, 'moderator', 'Spudblocks moderator is mapped to Moderator');
+select is(public.authorized_role_for_email('moderator@saga.local')::text, 'moderator', 'Moderator legacy local address is mapped to Moderator');
 select is(public.authorized_role_for_email(E'  MOD@UNDERGRADUATEHUB.COM\t')::text, 'moderator', 'Email comparison trims whitespace and ignores case');
 select is(public.authorized_role_for_email('unknown@example.invalid')::text, null, 'Unlisted email has no approved role');
 
@@ -73,8 +88,16 @@ select lives_ok(format(
 ), 'Approved Admin identity may receive Admin');
 select lives_ok(format(
   'insert into public.memberships (organization_id, user_id, role) values (%L::uuid, %L::uuid, %L::public.app_role)',
+  current_setting('saga_test.org'), current_setting('saga_test.admin_ashik_legacy'), 'admin'
+), 'Approved Ashik legacy identity may receive Admin');
+select lives_ok(format(
+  'insert into public.memberships (organization_id, user_id, role) values (%L::uuid, %L::uuid, %L::public.app_role)',
   current_setting('saga_test.org'), current_setting('saga_test.admin_jannat'), 'admin'
 ), 'Second approved Admin identity may receive Admin');
+select lives_ok(format(
+  'insert into public.memberships (organization_id, user_id, role) values (%L::uuid, %L::uuid, %L::public.app_role)',
+  current_setting('saga_test.org'), current_setting('saga_test.admin_janant_legacy'), 'admin'
+), 'Approved Jannat legacy identity may receive Admin');
 select lives_ok(format(
   'insert into public.memberships (organization_id, user_id, role) values (%L::uuid, %L::uuid, %L::public.app_role)',
   current_setting('saga_test.org'), current_setting('saga_test.admin_nishu'), 'admin'
@@ -85,12 +108,24 @@ select lives_ok(format(
 ), 'Approved Rider identity may receive Rider');
 select lives_ok(format(
   'insert into public.memberships (organization_id, user_id, role) values (%L::uuid, %L::uuid, %L::public.app_role)',
+  current_setting('saga_test.org'), current_setting('saga_test.rider_saga_legacy'), 'rider'
+), 'Approved Rider legacy local identity may receive Rider');
+select lives_ok(format(
+  'insert into public.memberships (organization_id, user_id, role) values (%L::uuid, %L::uuid, %L::public.app_role)',
+  current_setting('saga_test.org'), current_setting('saga_test.rider_spudblocks_legacy'), 'rider'
+), 'Approved Rider Spudblocks identity may receive Rider');
+select lives_ok(format(
+  'insert into public.memberships (organization_id, user_id, role) values (%L::uuid, %L::uuid, %L::public.app_role)',
   current_setting('saga_test.org'), current_setting('saga_test.mod_hub'), 'moderator'
 ), 'Approved Hub identity may receive Moderator');
 select lives_ok(format(
   'insert into public.memberships (organization_id, user_id, role) values (%L::uuid, %L::uuid, %L::public.app_role)',
   current_setting('saga_test.org'), current_setting('saga_test.mod_spud'), 'moderator'
 ), 'Approved Spudblocks identity may receive Moderator');
+select lives_ok(format(
+  'insert into public.memberships (organization_id, user_id, role) values (%L::uuid, %L::uuid, %L::public.app_role)',
+  current_setting('saga_test.org'), current_setting('saga_test.mod_saga_legacy'), 'moderator'
+), 'Approved Moderator legacy local identity may receive Moderator');
 
 select throws_ok(format(
   'insert into public.memberships (organization_id, user_id, role) values (%L::uuid, %L::uuid, ''rider'')',

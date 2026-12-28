@@ -93,7 +93,7 @@ Only run the remote migration command against an isolated staging project after 
 
 ## 4. Create organization identities
 
-The app uses Supabase Auth identities and database memberships. Public registration is disabled. Login is by email OTP only; the server-side allowlist in `api/lib/auth/otp-policy.ts` maps the six approved addresses to their required roles.
+The app uses Supabase Auth identities and database memberships. Public registration is disabled. Login is by email OTP only; the server-side allowlist in `api/lib/auth/otp-policy.ts` maps the eleven approved addresses to their required roles. The two `@saga.local` addresses are non-routable placeholders; replace them with deliverable verified emails before using OTP in a hosted project.
 
 ### Create an Auth user
 
@@ -131,7 +131,7 @@ To approve a new staff email, update both `api/lib/auth/otp-policy.ts` and `publ
 
 ### Verify the database guard
 
-After applying all migrations to an isolated local/staging project, ensure the six approved identities exist in Supabase Auth and create one controlled unapproved Auth identity with no membership through the Auth Dashboard. Then run:
+After applying all migrations to an isolated local/staging project, ensure the eleven approved identities exist in Supabase Auth and create one controlled unapproved Auth identity with no membership through the Auth Dashboard. Then run:
 
 ```powershell
 npx supabase test db
