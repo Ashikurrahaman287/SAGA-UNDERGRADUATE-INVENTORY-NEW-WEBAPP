@@ -1,25 +1,42 @@
 begin;
 select plan(12);
 
+do $$
+declare
+  missing_email text;
+begin
+  select approved.email into missing_email
+  from (values
+    ('ashik@undergraduatehub.com'),
+    ('jannat@undergraduatehub.com'),
+    ('rider@undergraduatehub.com'),
+    ('mod@undergraduatehub.com')
+  ) as approved(email)
+  where not exists (
+    select 1 from auth.users u
+    where lower(btrim(u.email)) = approved.email
+      and public.authorized_role_for_email(u.email) is not null
+  )
+  limit 1;
+
+  if missing_email is not null then
+    raise exception 'Missing approved Auth user: %. Create it through Supabase Authentication before running this test.', missing_email;
+  end if;
+end;
+$$;
+
 select set_config('saga_test.org1', gen_random_uuid()::text, true);
 select set_config('saga_test.org2', gen_random_uuid()::text, true);
-select set_config('saga_test.admin', gen_random_uuid()::text, true);
-select set_config('saga_test.moderator', gen_random_uuid()::text, true);
-select set_config('saga_test.rider', gen_random_uuid()::text, true);
-select set_config('saga_test.other_admin', gen_random_uuid()::text, true);
+select set_config('saga_test.admin', (select id::text from auth.users where lower(btrim(email)) = 'ashik@undergraduatehub.com'), true);
+select set_config('saga_test.moderator', (select id::text from auth.users where lower(btrim(email)) = 'mod@undergraduatehub.com'), true);
+select set_config('saga_test.rider', (select id::text from auth.users where lower(btrim(email)) = 'rider@undergraduatehub.com'), true);
+select set_config('saga_test.other_admin', (select id::text from auth.users where lower(btrim(email)) = 'jannat@undergraduatehub.com'), true);
 select set_config('saga_test.audit_id', gen_random_uuid()::text, true);
 
 insert into public.organizations (id, name, slug)
 values
   (current_setting('saga_test.org1')::uuid, 'RLS test one', 'rls-test-one-' || replace(current_setting('saga_test.org1'), '-', '')),
   (current_setting('saga_test.org2')::uuid, 'RLS test two', 'rls-test-two-' || replace(current_setting('saga_test.org2'), '-', ''));
-
-insert into auth.users (id, aud, role, email, encrypted_password)
-values
-  (current_setting('saga_test.admin')::uuid, 'authenticated', 'authenticated', 'rls-admin-' || current_setting('saga_test.admin') || '@example.invalid', 'test-only'),
-  (current_setting('saga_test.moderator')::uuid, 'authenticated', 'authenticated', 'rls-moderator-' || current_setting('saga_test.moderator') || '@example.invalid', 'test-only'),
-  (current_setting('saga_test.rider')::uuid, 'authenticated', 'authenticated', 'rls-rider-' || current_setting('saga_test.rider') || '@example.invalid', 'test-only'),
-  (current_setting('saga_test.other_admin')::uuid, 'authenticated', 'authenticated', 'rls-other-admin-' || current_setting('saga_test.other_admin') || '@example.invalid', 'test-only');
 
 insert into public.memberships (organization_id, user_id, role, is_active)
 values

@@ -14,6 +14,8 @@ The server owns the authorized email-to-role registry in `api/lib/auth/otp-polic
 
 Emails are trimmed and lowercased. OTP requests are sent only for allowlisted addresses with an existing Supabase Auth identity. The browser cannot provide a role. After OTP verification the server reloads the Auth identity and permits only an active membership whose role equals the allowlisted role. Login never creates users, memberships, or role grants.
 
+Migration `20261229124000_authorized_membership_roles.sql` mirrors these six mappings in the database function `public.authorized_role_for_email(text)`. A Vitest parity test compares the SQL mapping with `api/lib/auth/otp-policy.ts`; update both in one reviewed change. The database function is not executable by application roles. The existing `memberships_admin_safety` trigger reads email from `auth.users` and rejects unapproved addresses or role mismatches for every insert/update, including the service-role Admin RPCs. A second trigger prevents changing an Auth email when that change would invalidate an existing membership. The migration preflights existing memberships and aborts without altering rows if any identity or role is not approved.
+
 ## Endpoints
 
 - `GET /api/auth/csrf` creates a short-lived readable CSRF cookie and returns its value for the in-memory frontend request header.
@@ -54,6 +56,10 @@ For each hosted Supabase project, configure these settings manually in the Dashb
 3. Configure verified custom SMTP and sender details in Authentication > SMTP Settings. Supabase Auth SMTP is separate from application reminder email configuration.
 4. In Authentication URL Configuration, allow the production and approved preview origins. Set `AUTH_REDIRECT_URL` to the same-origin `/api/auth/callback` URL for existing invitation links.
 5. Apply migrations 009 and 027 (and the rest of the documented migration sequence) to the target project. The service-role key remains server-only.
+
+Apply migration `20261229124000_authorized_membership_roles.sql` after the existing numbered migrations. It restores the intended membership DML revocation that migration 026's broad grants otherwise supersede; it does not weaken RLS. Membership creation and role/active-state changes remain behind the existing `service_role` RPCs. The migration only adds validation and revokes direct `anon`/`authenticated` membership writes; it does not edit existing memberships. If its preflight reports invalid legacy memberships, stop and review them in staging before retrying. Do not bypass the preflight or bulk-rewrite membership data.
+
+To approve another staff identity, review and update both the OTP registry and SQL mapping in one migration/PR, update the parity/security tests, create or confirm the Auth identity through Supabase Authentication, then provision the membership through the protected Admin server path. A new role or arbitrary address is never authorized by a profile field, JWT metadata, or direct SQL membership write.
 
 Do not deploy automatically. First configure and verify a dedicated staging project and controlled mailboxes. Actual email delivery and the six live identities were not verified by local automated tests.
 

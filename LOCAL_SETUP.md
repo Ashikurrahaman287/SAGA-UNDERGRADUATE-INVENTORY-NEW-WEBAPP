@@ -89,7 +89,7 @@ npx supabase migration list --remote
 npx supabase db push --remote --yes
 ```
 
-Do not run a destructive database reset against a linked cloud project.
+Only run the remote migration command against an isolated staging project after reviewing the migration. Never apply it to production without explicit approval, and do not run a destructive database reset against a linked cloud project.
 
 ## 4. Create organization identities
 
@@ -118,20 +118,26 @@ In Table Editor, open `organizations` and add:
 
 Leave `id`, `created_at`, and `updated_at` at their defaults.
 
-### Create profile and membership
+### Create profile and provision membership
 
 In `profiles`, create a row with:
 
 - `id`: Auth user UUID
 - `full_name`: the person's name
 
-In `memberships`, create:
+Do not insert memberships directly in Table Editor or SQL as an application user. Migration `20261229124000_authorized_membership_roles.sql` validates every membership write against the actual `auth.users.email`; it rejects all unlisted emails and rejects any role other than the one mapped to that email. Direct `anon` and `authenticated` table writes remain revoked. Use the protected Admin provisioning flow, which calls the existing server-only membership RPC; it will refuse addresses that do not match the fixed allowlist.
 
-- `organization_id`: organization UUID
-- `user_id`: Auth user UUID
-- `role`: `admin`, `moderator`, or `rider`
-- `is_active`: true
-- `rider_eligible`: true only for an active rider
+To approve a new staff email, update both `api/lib/auth/otp-policy.ts` and `public.authorized_role_for_email` in a reviewed change, update parity/security tests, and apply the reviewed migration in staging first. Create/confirm the Auth identity through Supabase Authentication, never by inserting into `auth.users` with SQL. Existing accounts must be preserved; do not change unrelated organization memberships.
+
+### Verify the database guard
+
+After applying all migrations to an isolated local/staging project, ensure the six approved identities exist in Supabase Auth and create one controlled unapproved Auth identity with no membership through the Auth Dashboard. Then run:
+
+```powershell
+npx supabase test db
+```
+
+The tests use transactions and roll back their organization/membership fixtures. They do not create or delete Auth identities. Never run these fixtures against production.
 
 ## 5. Configure Auth OTP and invitation redirects
 

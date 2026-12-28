@@ -9,6 +9,9 @@ import { permissions } from '../../src/lib/permissions/permission-registry';
 import { getAuthorizedRole } from '../../api/lib/auth/otp-policy';
 import { requireSameOrigin, SecurityError } from '../../api/lib/auth/security';
 import type { VercelRequest } from '@vercel/node';
+import { readFileSync } from 'node:fs';
+import { resolve } from 'node:path';
+import { getAuthorizedRoleEntries } from '../../api/lib/auth/otp-policy';
 
 describe('authorization matrix', () => {
   it('maps only the six approved email identities to fixed roles', () => {
@@ -19,6 +22,19 @@ describe('authorization matrix', () => {
     expect(getAuthorizedRole('mod@undergraduatehub.com')).toBe('moderator');
     expect(getAuthorizedRole('mod@spudblocks.com')).toBe('moderator');
     expect(getAuthorizedRole('unlisted@example.com')).toBeUndefined();
+  });
+
+  it('keeps the SQL registry identical to the OTP backend registry', () => {
+    const sql = readFileSync(
+      resolve(process.cwd(), 'supabase/migrations/20261229124000_authorized_membership_roles.sql'),
+      'utf8',
+    );
+    const sqlEntries = [
+      ...sql.matchAll(/when '([^']+)' then '(admin|moderator|rider)'::public\.app_role/gi),
+    ].map(([, email, role]) => [email, role]);
+
+    expect(sqlEntries).toHaveLength(6);
+    expect(new Map(sqlEntries)).toEqual(new Map(getAuthorizedRoleEntries()));
   });
 
   it('grants Admin all registered permissions', () => {

@@ -8,6 +8,8 @@ The shared permission vocabulary is in `src/lib/permissions/permission-registry.
 
 OTP login derives the expected role from the server-only authorized email registry. The selected organization must have an active membership for the verified Auth user with that exact role. Frontend role state is presentation-only and no login request accepts a role from the browser.
 
+Database enforcement is defined in migration `20261229124000_authorized_membership_roles.sql`. Its immutable SQL mapping mirrors the OTP registry. The existing `memberships_admin_safety` trigger resolves each membership's email from `auth.users` and rejects unknown emails or role mismatches on insert and update; deactivation/reactivation is subject to the same check. A guarded Auth email update cannot make an existing membership invalid. The database preflight aborts on pre-existing mismatch rather than changing data.
+
 ## Permission matrix
 
 | Area                                | Admin                         | Moderator                       | Rider                                        |
@@ -44,6 +46,8 @@ The numbered migrations enable RLS on application tables. Migration 011 prevents
 
 `SECURITY DEFINER` helpers use fixed search paths and are not executable by `PUBLIC`. Anonymous users have no business-table policies. The service-role client is server-only and is used only for explicitly privileged account operations/audit writes.
 
+Migration 026 grants broad table privileges by default, after migration 025 revoked membership DML. The new guard migration re-revokes `INSERT`, `UPDATE`, and `DELETE` on `public.memberships` from `anon` and `authenticated`, while preserving existing RLS and read behavior. Membership writes continue through the existing restricted `admin_create_membership` / `admin_update_membership` RPCs; the trigger validates those writes too. The email mapping function itself is not exposed as an RPC.
+
 ## Frontend guards
 
 `ProtectedRoute` handles authentication and optional permission checks. `PermissionGuard` and `RoleGuard` are reusable presentation guards. `getAuthorizedNavigation` filters destinations by the centralized permission registry. These utilities improve UX but are never treated as authorization; every mutation must call backend middleware and rely on RLS.
@@ -54,4 +58,4 @@ Rider queries use the authenticated user ID from the session, never `rider_user_
 
 ## Testing
 
-Automated tests cover permission rules and frontend navigation. Direct Supabase REST/RPC RLS tests, cross-organization tests, and cross-Rider tests require isolated Auth identities and a staging Supabase project; local unit tests alone do not verify those boundaries.
+Automated tests cover permission rules, frontend navigation, and exact TypeScript/SQL registry parity. Run `npx supabase test db` in an isolated project after applying migrations. `authorized_membership_roles.sql` requires all six approved Auth users and a separate, manually-created unapproved Auth identity with no membership; it creates no Auth users and rolls back its fixture writes. `rbac_rls_release.sql` uses approved Auth identities and continues to verify organization isolation. Direct Supabase/RPC behavior still requires staging validation; local unit tests alone do not verify database boundaries.

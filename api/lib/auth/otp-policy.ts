@@ -22,6 +22,10 @@ export function getAuthorizedRole(email: string): 'admin' | 'moderator' | 'rider
   return authorizedRoles.get(normalizeEmail(email));
 }
 
+export function getAuthorizedRoleEntries(): Array<[string, 'admin' | 'moderator' | 'rider']> {
+  return [...authorizedRoles.entries()];
+}
+
 export function setOrganizationCookie(response: VercelResponse, organizationId: string): void {
   const current = response.getHeader('Set-Cookie');
   const existing = Array.isArray(current) ? current.map(String) : current ? [String(current)] : [];
