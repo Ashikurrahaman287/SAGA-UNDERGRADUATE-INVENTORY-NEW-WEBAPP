@@ -151,11 +151,11 @@ export function LoginPage(): ReactElement {
             </div>
             <div className="mb-8">
               <p className="mb-3 flex items-center gap-2 text-sm font-semibold text-[#176b58]">
-                <ShieldCheck size={17} /> Secure sign in
+                <ShieldCheck size={17} /> Email OTP sign in
               </p>
               <h2 className="font-serif text-4xl leading-tight">Welcome back</h2>
               <p className="mt-3 text-sm leading-6 text-slate-600">
-                {step === 'email' && 'Enter your work email to receive a secure sign-in code.'}
+                {step === 'email' && 'Enter your email to receive an eight-digit sign-in code.'}
                 {step === 'code' && (
                   <>
                     Enter the eight-digit code sent to{' '}
@@ -192,7 +192,7 @@ export function LoginPage(): ReactElement {
               {step === 'code' && (
                 <label className="block">
                   <span className="mb-2 block text-sm font-medium text-slate-800">
-                    Eight-digit code
+                    Eight-digit verification code
                   </span>
                   <span className="relative block">
                     <KeyRound
@@ -212,7 +212,7 @@ export function LoginPage(): ReactElement {
                         setToken(event.target.value.replace(/\D/g, '').slice(0, 8))
                       }
                       className="w-full rounded-lg border border-slate-300 bg-white py-3.5 pl-11 pr-3 text-lg tracking-[0.25em] outline-none ring-[#25856b] focus:ring-2"
-                      placeholder="00000000"
+                      placeholder="12345678"
                     />
                   </span>
                 </label>

@@ -35,6 +35,8 @@ it('renders password-free email login after an unauthenticated session check', a
   expect(screen.getByRole('button', { name: 'Continue' })).toBeInTheDocument();
   expect(screen.queryByLabelText(/password/i)).not.toBeInTheDocument();
   expect(screen.queryByRole('radio')).not.toBeInTheDocument();
+  expect(screen.queryByText(/forgot password/i)).not.toBeInTheDocument();
+  expect(screen.queryByText(/sign in as/i)).not.toBeInTheDocument();
 });
 
 it('requests and verifies an eight-digit email code', async () => {
@@ -61,8 +63,8 @@ it('requests and verifies an eight-digit email code', async () => {
   await screen.findByRole('heading', { name: 'Welcome back' });
   await user.type(screen.getByLabelText('Email address'), 'admin@example.com');
   await user.click(screen.getByRole('button', { name: 'Continue' }));
-  expect(await screen.findByLabelText('Eight-digit code')).toBeInTheDocument();
-  await user.type(screen.getByLabelText('Eight-digit code'), '12345678');
+  expect(await screen.findByLabelText('Eight-digit verification code')).toBeInTheDocument();
+  await user.type(screen.getByLabelText('Eight-digit verification code'), '12345678');
   await user.click(screen.getByRole('button', { name: 'Verify and Sign In' }));
   await waitFor(() =>
     expect(fetchMock).toHaveBeenCalledWith(
@@ -103,7 +105,7 @@ it('disables verification until all eight digits are entered', async () => {
   await screen.findByRole('heading', { name: 'Welcome back' });
   await user.type(screen.getByLabelText('Email address'), 'admin@example.com');
   await user.click(screen.getByRole('button', { name: 'Continue' }));
-  const code = await screen.findByLabelText('Eight-digit code');
+  const code = await screen.findByLabelText('Eight-digit verification code');
   const verify = screen.getByRole('button', { name: 'Verify and Sign In' });
   expect(verify).toBeDisabled();
   await user.type(code, '1234567');
